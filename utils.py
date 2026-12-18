@@ -120,3 +120,73 @@ def next_month(month):
         month_number = 1
         year = year + 1
     return str(year) + "-" + str(month_number).zfill(2)
+
+
+# totals from the charging log
+
+
+# adds up one column for each vehicle, e.g. total kWh per vehicle
+def sum_by_vehicle(log_rows, column):
+    totals = {}
+    for row in log_rows:
+        name = row["vehicle_name"]
+        if name not in totals:  # first time we see this vehicle
+            totals[name] = 0
+        totals[name] += row[column]
+    return totals
+
+
+# adds up one column for each day
+def sum_by_day(log_rows, column):
+    totals = {}
+    for row in log_rows:
+        day = row["day_no"]
+        if day not in totals:
+            totals[day] = 0
+        totals[day] += row[column]
+    return totals
+
+
+# adds up one column for each week
+def sum_by_week(log_rows, column):
+    totals = {}
+    for row in log_rows:
+        # e.g. day 10: (10 - 1) // 7 + 1 = 2, so week 2
+        week = (row["day_no"] - 1) // 7 + 1
+        if week not in totals:
+            totals[week] = 0
+        totals[week] += row[column]
+    return totals
+
+
+# other helpers
+
+
+# makes the next free user ID, e.g. U004 if U001 to U003 already exist
+def next_user_id(users):
+    biggest = 0
+    for user_id in users:
+        number_text = user_id[1:]  # "U003" -> "003"
+        if user_id.startswith("U") and number_text.isdigit():
+            if int(number_text) > biggest:
+                biggest = int(number_text)
+    # zfill(3) turns 4 into 004
+    return "U" + str(biggest + 1).zfill(3)
+
+
+# shows money nicely, e.g. 15093.4 -> Rs 15093.4
+def money(amount):
+    return "Rs " + str(round(amount, 2))
+
+
+# prints a heading between two lines of =
+def print_title(title):
+    print()
+    print("=" * 60)
+    print(title)
+    print("=" * 60)
+
+
+# prints a separator line
+def print_line():
+    print("-" * 60)
