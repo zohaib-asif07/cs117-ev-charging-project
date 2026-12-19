@@ -391,3 +391,127 @@ def load_tariff_rows():
 def save_tariff_rows(rows):
     return write_rows(TARIFF_FILE, TARIFF_COLUMNS, rows)
 
+
+# charging logs
+
+
+def log_file_path(user_id, month):
+    return os.path.join(LOGS_FOLDER, user_id + "_" + month + ".csv")
+
+
+def save_charging_log(user_id, month, rows):
+    os.makedirs(LOGS_FOLDER, exist_ok=True)
+    return write_rows(log_file_path(user_id, month), LOG_COLUMNS, rows)
+
+
+# loads a month's log with numbers converted, [] if none
+def load_charging_log(user_id, month):
+    path = log_file_path(user_id, month)
+    if not os.path.exists(path):
+        return []
+    rows = []
+    for row in read_rows(path, LOG_COLUMNS):
+        try:
+            for column in LOG_NUMBER_COLUMNS:
+                row[column] = float(row[column])
+            row["day_no"] = to_int(row["day_no"])
+            row["start_hour"] = to_int(row["start_hour"])
+            rows.append(row)
+        except ValueError:
+            report_problem(path, "day " + str(row["day_no"]), "a value is not a number")
+    return rows
+
+
+# months that have a log for this user
+def list_log_months(user_id):
+    months = []
+    if not os.path.exists(LOGS_FOLDER):
+        return months
+    start = user_id + "_"
+    for file_name in os.listdir(LOGS_FOLDER):
+        if file_name.startswith(start) and file_name.endswith(".csv"):
+            month = file_name[len(start):len(file_name) - 4]
+            if utils.is_valid_month(month):
+                months.append(month)
+    months.sort()
+    return months
+
+
+# bills
+
+
+# bills use YYYYMM in the file name
+def bill_file_path(user_id, month, extension):
+    return os.path.join(BILLS_FOLDER, user_id + "_" + month.replace("-", "") + extension)
+
+
+def save_bill(bill):
+    os.makedirs(BILLS_FOLDER, exist_ok=True)
+    path = bill_file_path(bill["user_id"], bill["month"], ".csv")
+    return write_rows(path, BILL_COLUMNS, [bill])
+
+
+# None if there is no bill
+def load_bill(user_id, month):
+    path = bill_file_path(user_id, month, ".csv")
+    if not os.path.exists(path):
+        return None
+    rows = read_rows(path, BILL_COLUMNS)
+    if len(rows) == 0:
+        return None
+    bill = rows[0]
+    try:
+        for column in BILL_NUMBER_COLUMNS:
+            bill[column] = float(bill[column])
+    except ValueError:
+        report_problem(path, "bill", "a value is not a number")
+        return None
+    return bill
+
+
+# bonus: receipt as a .txt next to the bill
+def save_receipt_text(user_id, month, lines):
+    os.makedirs(BILLS_FOLDER, exist_ok=True)
+    path = bill_file_path(user_id, month, ".txt")
+    try:
+        with open(path, "w", encoding="utf-8") as file:
+            for line in lines:
+                file.write(line + "\n")
+        return path
+    except OSError:
+        print("  Error: could not save", path)
+        log_event("ERROR", "Could not save " + path)
+        return None
+
+
+# alerts
+
+
+def load_alerts():
+    return read_rows(ALERTS_FILE, ALERT_COLUMNS)
+
+
+# replaces this user's alerts for the month, keeps the rest
+def save_alerts(user_id, month, new_alerts):
+    kept = []
+    for alert in read_rows(ALERTS_FILE, ALERT_COLUMNS):
+        same_user = alert["user_id"] == user_id
+        same_month = alert["date"].startswith(month)
+        if same_user and same_month:
+            continue  # old alert, replaced below
+        kept.append(alert)
+    for alert in new_alerts:
+        kept.append(alert)
+    return write_rows(ALERTS_FILE, ALERT_COLUMNS, kept)
+
+
+# predictions and plots
+
+
+def save_prediction(user_id, month, rows):
+    os.makedirs(PREDICTIONS_FOLDER, exist_ok=True)
+    path = os.path.join(PREDICTIONS_FOLDER, user_id + "_" + month + ".csv")
+    if write_rows(path, PREDICTION_COLUMNS, rows):
+        return path
+    return None
+
