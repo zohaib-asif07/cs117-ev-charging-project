@@ -86,6 +86,62 @@ def plot_peak_offpeak(user_id, log_rows):
     save_and_show(user_id, "peak_offpeak")
 
 
+# chart 4: vehicles by kWh this month
+def plot_top_vehicles(user_id, log_rows):
+    totals = utils.sum_by_vehicle(log_rows, "kwh_charged")
+    pairs = []
+    for name in totals:
+        pairs.append([totals[name], name])
+    pairs.sort()  # biggest bar ends up on top
+
+    names = []
+    values = []
+    for pair in pairs:
+        values.append(pair[0])
+        names.append(pair[1])
+
+    plt.figure(figsize=(9, 5))
+    plt.barh(names, values, color="mediumpurple", label="Energy charged this month")
+    plt.title("Top energy-consuming vehicles")
+    plt.xlabel("Energy charged this month (kWh)")
+    plt.ylabel("Vehicle")
+    plt.legend()
+    save_and_show(user_id, "top_vehicles")
+
+
+# chart 5: heatmap of battery % (vehicles x days)
+def plot_soc_heatmap(user_id, log_rows):
+    vehicles = []
+    days = []
+    for row in log_rows:
+        if row["vehicle_name"] not in vehicles:
+            vehicles.append(row["vehicle_name"])
+        if row["day_no"] not in days:
+            days.append(row["day_no"])
+    days.sort()
+
+    # one row per vehicle, one column per day
+    grid = []
+    for vehicle in vehicles:
+        grid_row = []
+        for day in days:
+            grid_row.append(np.nan)
+        grid.append(grid_row)
+    for row in log_rows:
+        r = vehicles.index(row["vehicle_name"])
+        c = days.index(row["day_no"])
+        grid[r][c] = row["soc_end"]
+
+    plt.figure(figsize=(13, 2 + len(vehicles) * 0.8))
+    sns.heatmap(grid, xticklabels=days, yticklabels=vehicles, cmap="RdYlGn",
+                vmin=0, vmax=100, linewidths=0.5,
+                cbar_kws={"label": "Battery after driving (%)"})
+    plt.title("Battery level after driving (low days are red)")
+    plt.xlabel("Day of the month")
+    plt.ylabel("Vehicle")
+    save_and_show(user_id, "soc_heatmap")
+
+
 # chart 6: weekly cost with the weekly budget line
 def plot_weekly_cost(user_id, log_rows, bill, monthly_budget):
     weekly_kwh = utils.sum_by_week(log_rows, "kwh_charged")
