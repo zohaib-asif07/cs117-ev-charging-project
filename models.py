@@ -96,3 +96,68 @@ class Vehicle:
         if self.fixed_route:
             text = text + ", fixed route " + str(self.route_km) + " km"
         return text
+# one user (admin or customer) and their vehicles
+class User:
+    ROLES = {"admin", "customer"}
+
+    def __init__(self, user_id, name, role, password, monthly_budget=0, target_soc=80):
+        if user_id.strip() == "" or name.strip() == "":
+            raise ValueError("User ID and name cannot be empty")
+        if role not in User.ROLES:
+            raise ValueError("Role must be 'admin' or 'customer'")
+        if password == "":
+            raise ValueError("Password cannot be empty")
+        if monthly_budget < 0:
+            raise ValueError("Monthly budget cannot be negative")
+        if target_soc < 20 or target_soc > 100:
+            raise ValueError("Target charge level must be between 20 and 100 %")
+
+        self.user_id = user_id.strip()
+        self.name = name.strip()
+        self.role = role
+        self.password = password
+        self.monthly_budget = monthly_budget
+        self.target_soc = target_soc
+
+        # dict keyed by vehicle name, fast lookup and no duplicate names
+        self.vehicles = {}
+
+    def add_vehicle(self, vehicle):
+        if vehicle.name in self.vehicles:
+            raise DuplicateVehicleError("You already have a vehicle called '" + vehicle.name + "'")
+        self.vehicles[vehicle.name] = vehicle
+
+    def get_vehicle(self, name):
+        if name not in self.vehicles:
+            raise VehicleNotFoundError("No vehicle called '" + name + "'")
+        return self.vehicles[name]
+
+    def remove_vehicle(self, name):
+        if name not in self.vehicles:
+            raise VehicleNotFoundError("No vehicle called '" + name + "'")
+        del self.vehicles[name]
+
+    # names as a set
+    def vehicle_names(self):
+        return set(self.vehicles.keys())
+
+    def is_admin(self):
+        return self.role == "admin"
+
+    # row for users.csv
+    def to_row(self):
+        row = {
+            "user_id": self.user_id,
+            "name": self.name,
+            "role": self.role,
+            "password": self.password,
+            "monthly_budget": self.monthly_budget,
+            "target_soc": self.target_soc,
+        }
+        return row
+
+    # what print(user) shows
+    def __str__(self):
+        return (self.user_id + " - " + self.name + " (" + self.role + "), "
+                + str(len(self.vehicles)) + " vehicle(s)")
+    
