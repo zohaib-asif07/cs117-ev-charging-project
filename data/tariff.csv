@@ -1,0 +1,4 @@
+slab_min_units,slab_max_units,offpeak_rate,peak_rate,fixed_charge,tax_percent,peak_start,peak_end
+1,100,40,55,500,17,18,22
+101,300,50,70,500,17,18,22
+301,999999,60,85,500,17,18,22

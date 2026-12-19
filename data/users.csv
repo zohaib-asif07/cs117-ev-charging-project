@@ -1,0 +1,5 @@
+user_id,name,role,password,monthly_budget,target_soc
+U001,Admin,admin,admin123,0.0,80
+U002,Zohaib Asif,customer,zohaib123,70000.0,80
+U003,Aimen Jamil,customer,aimen123,42000.0,90
+U004,Sehrish Afzal,customer,sehrish123,25000.0,85

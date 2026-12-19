@@ -1,0 +1,8 @@
+user_id,vehicle_name,category,battery_kwh,efficiency_wh_per_km,charger_kw,fixed_route,route_km
+U002,City Car,Car,40.0,150.0,7.4,False,0
+U002,E-Bike,Motorbike,3.0,35.0,1.0,False,0
+U002,School Van,Van,75.0,250.0,11.0,True,90.0
+U003,Family Car,Car,60.0,170.0,7.4,False,0
+U003,Delivery Rickshaw,Rickshaw,8.0,60.0,3.3,True,70.0
+U004,Hatchback,Car,35.0,140.0,3.3,False,0
+U004,Scooter,Motorbike,4.0,40.0,1.5,False,0

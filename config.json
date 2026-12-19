@@ -1,0 +1,68 @@
+{
+    "current_month": "2026-11",
+    "charging_efficiency": 0.9,
+    "low_soc_limit": 20,
+    "daily_charge_limit_kwh": 30,
+    "summer_extra_percent": 10,
+    "winter_extra_percent": 20,
+    "peak_charging_chance": 40,
+    "long_trip_chance": 15,
+    "long_trip_factor": 2.5,
+    "due_days_after_month": 14,
+    "petrol_km_per_litre": 15,
+    "petrol_price_per_litre": 265,
+    "petrol_co2_per_litre": 2.31,
+    "grid_co2_per_kwh": 0.45,
+    "distance_ranges_km": {
+        "Car": [
+            15,
+            90
+        ],
+        "Motorbike": [
+            5,
+            40
+        ],
+        "Rickshaw": [
+            30,
+            90
+        ],
+        "Van": [
+            40,
+            150
+        ],
+        "Bus": [
+            60,
+            200
+        ],
+        "Other": [
+            10,
+            60
+        ]
+    },
+    "default_tariff": {
+        "slabs": [
+            [
+                1,
+                100,
+                40,
+                55
+            ],
+            [
+                101,
+                300,
+                50,
+                70
+            ],
+            [
+                301,
+                999999,
+                60,
+                85
+            ]
+        ],
+        "fixed_charge": 500,
+        "tax_percent": 17,
+        "peak_start": 18,
+        "peak_end": 22
+    }
+}
