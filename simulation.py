@@ -150,3 +150,52 @@ class EVSimulator:
         session = ChargingSession(day_date, day_no, vehicle.name, distance, kwh_used,
                                   start_hour, peak_kwh, offpeak_kwh, soc_after)
         return session.to_row(), alerts, new_soc
+
+
+# whole month with random trips
+    def run(self, days, start_date):
+        log_rows = []
+        all_alerts = []
+        first_day = date.fromisoformat(start_date)
+
+        # every vehicle starts at the target level
+        soc_of = {}
+        for name in self.user.vehicles:
+            soc_of[name] = self.user.target_soc
+
+        for day_no in range(1, days + 1):
+            day_date = (first_day + timedelta(days=day_no - 1)).isoformat()
+            for name in self.user.vehicles:
+                vehicle = self.user.vehicles[name]
+                distance = self.random_distance(vehicle)
+                start_hour = self.random_start_hour()
+                row, alerts, new_soc = self.simulate_day(vehicle, soc_of[name], day_no,
+                                                         day_date, distance, start_hour)
+                log_rows.append(row)
+                for alert in alerts:
+                    all_alerts.append(alert)
+                soc_of[name] = new_soc
+        return log_rows, all_alerts
+
+    # month with trips typed in by the user
+    def run_manual(self, trips, start_date):
+        log_rows = []
+        all_alerts = []
+        first_day = date.fromisoformat(start_date)
+
+        soc_of = {}
+        for name in self.user.vehicles:
+            soc_of[name] = self.user.target_soc
+
+        for trip in trips:
+            vehicle = self.user.get_vehicle(trip["vehicle_name"])
+            day_date = (first_day + timedelta(days=trip["day_no"] - 1)).isoformat()
+            row, alerts, new_soc = self.simulate_day(vehicle, soc_of[vehicle.name], trip["day_no"],
+                                                     day_date, trip["distance_km"], trip["start_hour"])
+            log_rows.append(row)
+            for alert in alerts:
+                all_alerts.append(alert)
+            soc_of[vehicle.name] = new_soc
+        return log_rows, all_alerts
+
+    
