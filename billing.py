@@ -1,6 +1,6 @@
 # % change vs last month, None if no previous bill
 def compare_with_previous(bill, previous_bill):
-if previous_bill is None:
+    if previous_bill is None:
         return None
     if previous_bill["total_payable"] == 0:
         return None
