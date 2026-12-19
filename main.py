@@ -648,3 +648,175 @@ def manual_entry(user):
         storage.log_event("ERROR", "Manual entry failed for " + user.user_id + ": " + str(error))
         return
     save_and_show_simulation(user, month, log_rows, alerts)
+
+
+# customer: bill, charts, prediction
+
+
+def load_month_log(user):
+    month = current_month()
+    rows = storage.load_charging_log(user.user_id, month)
+    if len(rows) == 0:
+        print("No charging data for", month + ". Run a simulation first (option 5 or 6).")
+    return rows
+
+
+# totals per vehicle, week and day
+def show_consumption_report(user, rows, month):
+    utils.print_title("CONSUMPTION REPORT - " + month)
+    km_by_vehicle = utils.sum_by_vehicle(rows, "distance_km")
+    kwh_by_vehicle = utils.sum_by_vehicle(rows, "kwh_charged")
+    print("Vehicle".ljust(20) + "Distance (km)".rjust(15) + "Charged (kWh)".rjust(15)
+          + "Charging (h)".rjust(14))
+    utils.print_line()
+    for name in kwh_by_vehicle:
+        hours = "-"
+        if name in user.vehicles:
+            # charging time = kWh / charger kW
+            hours = str(round(kwh_by_vehicle[name] / user.vehicles[name].charger_kw, 1))
+        print(name[0:19].ljust(20) + str(round(km_by_vehicle[name], 1)).rjust(15)
+              + str(round(kwh_by_vehicle[name], 1)).rjust(15) + hours.rjust(14))
+
+    print()
+    weekly = utils.sum_by_week(rows, "kwh_charged")
+    for week in sorted(weekly.keys()):
+        print("Week", week, "energy charged:", round(weekly[week], 1), "kWh")
+
+    daily = utils.sum_by_day(rows, "kwh_charged")
+    total = 0
+    for day in daily:
+        total += daily[day]
+    top_day = busiest_day(rows)
+    print("Average per day:", round(total / len(daily), 1), "kWh")
+    print("Busiest day: day", top_day, "with", round(daily[top_day], 1), "kWh")
+
+
+# consumption report + bill, then saves the bill
+def view_bill(user):
+    rows = load_month_log(user)
+    if len(rows) == 0:
+        return
+    month = current_month()
+    show_consumption_report(user, rows, month)
+
+    bill = BillingEngine(load_tariff()).generate_bill(user, rows, month)
+    previous = storage.load_bill(user.user_id, utils.previous_month(month))
+    print()
+    print_receipt(bill, user.name, previous)
+
+    storage.save_bill(bill)
+    storage.save_receipt_text(user.user_id, month, make_receipt_lines(bill, user.name, previous))
+    print("Bill saved in data/bills/ as a CSV file and a text receipt.")
+    if user.monthly_budget > 0 and bill["total_payable"] > user.monthly_budget:
+        print("WARNING: this bill is", utils.money(bill["total_payable"] - user.monthly_budget),
+              "over your monthly budget of", utils.money(user.monthly_budget))
+    storage.log_event("INFO", "Bill generated for " + user.user_id + " " + month)
+
+
+# day with the most kWh (for chart 1)
+def busiest_day(rows):
+    daily = utils.sum_by_day(rows, "kwh_charged")
+    best = 0
+    for day in daily:
+        if best == 0 or daily[day] > daily[best]:
+            best = day
+    return best
+
+
+def charts_menu(user):
+    rows = load_month_log(user)
+    if len(rows) == 0:
+        return
+    month = current_month()
+    tariff = load_tariff()
+    last_day = rows[len(rows) - 1]["day_no"]
+    while True:
+        utils.print_title("CHARTS - " + month)
+        print("1. Daily charging energy per vehicle")
+        print("2. Total charging energy over the month")
+        print("3. Peak vs off-peak charging")
+        print("4. Top energy-consuming vehicles")
+        print("5. Battery level heatmap")
+        print("6. Weekly charging cost vs budget")
+        print("7. Charging share by vehicle category")
+        print("8. Current vs predicted month")
+        print("9. Show all charts")
+        print("0. Back")
+        print("(Close the chart window to come back to this menu.)")
+        choice = utils.get_int("Choose a chart: ", 0, 9)
+        if choice == 0:
+            return
+
+        if choice == 1:
+            day = utils.get_int("Which day (1-" + str(last_day) + ")? ", 1, last_day)
+            visualization.plot_daily(user.user_id, rows, day)
+        if choice == 9:
+            visualization.plot_daily(user.user_id, rows, busiest_day(rows))
+        if choice == 2 or choice == 9:
+            visualization.plot_monthly_trend(user.user_id, rows)
+        if choice == 3 or choice == 9:
+            visualization.plot_peak_offpeak(user.user_id, rows)
+        if choice == 4 or choice == 9:
+            visualization.plot_top_vehicles(user.user_id, rows)
+        if choice == 5 or choice == 9:
+            visualization.plot_soc_heatmap(user.user_id, rows)
+        if choice == 6 or choice == 9:
+            bill = BillingEngine(tariff).generate_bill(user, rows, month)
+            visualization.plot_weekly_cost(user.user_id, rows, bill, user.monthly_budget)
+        if choice == 7 or choice == 9:
+            visualization.plot_category_share(user.user_id, rows, user)
+        if choice == 8 or choice == 9:
+            result = prediction.predict_next_month(user, rows, tariff, month)
+            if result is None:
+                print("Not enough data for a prediction (at least 2 days are needed).")
+            else:
+                visualization.plot_prediction(user.user_id, result)
+        storage.log_event("INFO", "Charts made for " + user.user_id + " " + month)
+
+
+def prediction_menu(user):
+    rows = load_month_log(user)
+    if len(rows) == 0:
+        return
+    month = current_month()
+    result = prediction.predict_next_month(user, rows, load_tariff(), month)
+    if result is None:
+        print("Not enough data for a prediction (at least 2 days are needed).")
+        return
+    prediction.print_prediction(result)
+    path = storage.save_prediction(user.user_id, result["next_month"], prediction.prediction_rows(result))
+    if path is not None:
+        print("Daily forecast saved in", path)
+    storage.log_event("INFO", "Prediction made for " + user.user_id + " " + result["next_month"])
+    if utils.confirm("Show the prediction chart?"):
+        visualization.plot_prediction(user.user_id, result)
+
+
+def recommendations_menu(user):
+    rows = load_month_log(user)
+    if len(rows) == 0:
+        return
+    month = current_month()
+    utils.print_title("SAVING RECOMMENDATIONS - " + month)
+    tips = prediction.recommendations(user, rows, load_tariff(), month)
+    number = 1
+    for tip in tips:
+        print(str(number) + ". " + tip)
+        print()
+        number += 1
+
+
+# copies this month's log and bill to exports/
+def export_menu(user):
+    rows = load_month_log(user)
+    if len(rows) == 0:
+        return
+    month = current_month()
+    bill = BillingEngine(load_tariff()).generate_bill(user, rows, month)
+    previous = storage.load_bill(user.user_id, utils.previous_month(month))
+    storage.save_bill(bill)
+    storage.save_receipt_text(user.user_id, month, make_receipt_lines(bill, user.name, previous))
+    paths = storage.export_user_files(user.user_id, month)
+    print("Files exported:")
+    for path in paths:
+        print("  " + os.path.abspath(path))
