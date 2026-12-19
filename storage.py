@@ -515,3 +515,72 @@ def save_prediction(user_id, month, rows):
         return path
     return None
 
+def plot_path(user_id, chart_name):
+    os.makedirs(PLOTS_FOLDER, exist_ok=True)
+    return os.path.join(PLOTS_FOLDER, user_id + "_" + chart_name + ".png")
+
+
+# backups
+
+
+# copies data/ and config.json into backups/
+def backup_data():
+    os.makedirs(BACKUP_FOLDER, exist_ok=True)
+    name = "backup_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+    while os.path.exists(os.path.join(BACKUP_FOLDER, name)):
+        name = name + "_2"
+    target = os.path.join(BACKUP_FOLDER, name)
+    shutil.copytree(DATA_FOLDER, os.path.join(target, "data"))
+    if os.path.exists(CONFIG_FILE):
+        shutil.copy(CONFIG_FILE, target)
+    log_event("INFO", "Backup created: " + name)
+    return name
+
+
+def list_backups():
+    names = []
+    if not os.path.exists(BACKUP_FOLDER):
+        return names
+    for name in os.listdir(BACKUP_FOLDER):
+        if os.path.isdir(os.path.join(BACKUP_FOLDER, name)):
+            names.append(name)
+    names.sort()
+    return names
+
+
+# puts a backup back in place of data/
+def restore_backup(name):
+    source = os.path.join(BACKUP_FOLDER, name, "data")
+    if not os.path.exists(source):
+        return False
+    shutil.rmtree(DATA_FOLDER)
+    shutil.copytree(source, DATA_FOLDER)
+    config_copy = os.path.join(BACKUP_FOLDER, name, CONFIG_FILE)
+    if os.path.exists(config_copy):
+        shutil.copy(config_copy, CONFIG_FILE)
+    log_event("INFO", "Backup restored: " + name)
+    return True
+
+
+# export
+
+
+# copies a user's log and bill into exports/
+def export_user_files(user_id, month):
+    os.makedirs(EXPORT_FOLDER, exist_ok=True)
+    copied = []
+    log_path = log_file_path(user_id, month)
+    if os.path.exists(log_path):
+        new_path = os.path.join(EXPORT_FOLDER, "charging_log_" + user_id + "_" + month + ".csv")
+        shutil.copy(log_path, new_path)
+        copied.append(new_path)
+    bill_path = bill_file_path(user_id, month, ".csv")
+    if os.path.exists(bill_path):
+        new_path = os.path.join(EXPORT_FOLDER, "bill_" + user_id + "_" + month + ".csv")
+        shutil.copy(bill_path, new_path)
+        copied.append(new_path)
+    if len(copied) > 0:
+        log_event("INFO", "Files exported for " + user_id + " " + month)
+    return copied
+
+
