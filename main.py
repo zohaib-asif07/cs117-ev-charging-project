@@ -820,3 +820,97 @@ def export_menu(user):
     print("Files exported:")
     for path in paths:
         print("  " + os.path.abspath(path))
+
+
+def user_menu(user, users):
+    while True:
+        utils.print_title("CUSTOMER MENU - " + user.name + " (" + current_month() + ")")
+        print(" 1. View my vehicles")
+        print(" 2. Add a vehicle")
+        print(" 3. Remove a vehicle")
+        print(" 4. Set budget and target charge")
+        print(" 5. Simulate the month (automatic)")
+        print(" 6. Enter trips manually")
+        print(" 7. View bill and consumption report")
+        print(" 8. Charts")
+        print(" 9. Next-month prediction")
+        print("10. Saving recommendations")
+        print("11. Export my log and bill (CSV)")
+        print("12. Change month")
+        print(" 0. Logout")
+        choice = utils.get_int("Choose an option: ", 0, 12)
+
+        if choice == 0:
+            storage.log_event("INFO", "Logout: " + user.user_id)
+            return
+        if choice == 1:
+            show_vehicles(user)
+        elif choice == 2:
+            add_vehicle(user, users)
+        elif choice == 3:
+            remove_vehicle(user, users)
+        elif choice == 4:
+            set_budget_and_target(user, users)
+        elif choice == 5:
+            simulate_month(user)
+        elif choice == 6:
+            manual_entry(user)
+        elif choice == 7:
+            view_bill(user)
+        elif choice == 8:
+            charts_menu(user)
+        elif choice == 9:
+            prediction_menu(user)
+        elif choice == 10:
+            recommendations_menu(user)
+        elif choice == 11:
+            export_menu(user)
+        elif choice == 12:
+            change_month(user)
+        utils.pause()
+
+
+# start
+
+
+def main():
+    # run from the project folder so data/ paths work
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    storage.ensure_files()
+    users = storage.load_users()
+    storage.log_event("INFO", "Program started")
+    utils.print_title("SMART EV CHARGING, BILLING AND DEMAND PREDICTION SYSTEM")
+
+    while True:
+        print()
+        print("1. Login")
+        print("2. Exit")
+        choice = utils.get_int("Choose an option: ", 1, 2)
+        if choice == 2:
+            break
+        user = login(users)
+        if user is None:
+            print("Too many wrong tries. The program will now close.")
+            storage.log_event("WARNING", "Program closed after 3 failed logins")
+            break
+        if user.is_admin():
+            admin_menu(user, users)
+        else:
+            user_menu(user, users)
+
+    storage.log_event("INFO", "Program closed")
+    print("Goodbye!")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print()
+        print("Program stopped. Goodbye!")
+        storage.log_event("INFO", "Program stopped with Ctrl+C")
+    except Exception as error:
+        # unexpected error, save details in the log
+        print("An unexpected error happened:", error)
+        print("The details were saved in system_log.txt")
+        storage.log_event("ERROR", "Unexpected error: " + traceback.format_exc())
