@@ -462,3 +462,189 @@ def admin_menu(admin, users):
         elif choice == 13:
             change_month()
         utils.pause()
+
+
+# customer: vehicles
+
+
+def show_vehicles(user):
+    utils.print_title("MY VEHICLES")
+    if len(user.vehicles) == 0:
+        print("You have no vehicles yet. Choose option 2 to add one.")
+        return
+    print("Name".ljust(20) + "Category".ljust(11) + "Battery".rjust(9) + "Wh/km".rjust(8)
+          + "Charger".rjust(9) + "Range".rjust(9) + "  Route")
+    utils.print_line()
+    for name in user.vehicles:
+        vehicle = user.vehicles[name]
+        # unpack the spec tuple
+        vehicle_name, battery, efficiency, charger = vehicle.spec()
+        route = "-"
+        if vehicle.fixed_route:
+            route = "fixed " + str(vehicle.route_km) + " km"
+        print(vehicle_name[0:19].ljust(20) + vehicle.category.ljust(11)
+              + (str(battery) + " kWh").rjust(9) + str(efficiency).rjust(8)
+              + (str(charger) + " kW").rjust(9) + (str(round(vehicle.range_km(), 1)) + " km").rjust(9)
+              + "  " + route)
+
+
+def add_vehicle(user, users):
+    utils.print_title("ADD VEHICLE")
+    name = utils.get_text("Vehicle name: ")
+    if name in user.vehicle_names():
+        print("You already have a vehicle called", name)
+        return
+
+    categories = sorted(Vehicle.CATEGORIES)
+    number = 1
+    for category in categories:
+        print(str(number) + ". " + category)
+        number += 1
+    category = categories[utils.get_int("Choose the category: ", 1, len(categories)) - 1]
+
+    battery = utils.get_float("Battery capacity (1-500 kWh): ", 1, 500)
+    efficiency = utils.get_float("Energy use (20-2000 Wh per km): ", 20, 2000)
+    charger = utils.get_float("Charger power (1-350 kW, e.g. 3.3 home socket, 7.4 wall box): ", 1, 350)
+    fixed_route = utils.confirm("Does it drive the same fixed route every day?")
+    route_km = 0
+    if fixed_route:
+        print("Full-battery range:", round(battery * 1000 / efficiency, 1), "km")
+        route_km = utils.get_float("Daily route distance (km): ", 1, 100000)
+
+    try:
+        vehicle = Vehicle(name, category, battery, efficiency, charger, fixed_route, route_km)
+        user.add_vehicle(vehicle)
+    except (InvalidVehicleError, DuplicateVehicleError) as error:
+        print("Could not add the vehicle:", error)
+        return
+    storage.save_users(users)
+    storage.log_event("INFO", "Vehicle added for " + user.user_id + ": " + vehicle.name)
+    print("Added:", vehicle)
+
+
+def remove_vehicle(user, users):
+    show_vehicles(user)
+    if len(user.vehicles) == 0:
+        return
+    name = utils.get_text("Name of the vehicle to remove: ")
+    try:
+        vehicle = user.get_vehicle(name)
+        if not utils.confirm("Remove " + vehicle.name + "?"):
+            return
+        user.remove_vehicle(name)
+    except VehicleNotFoundError as error:
+        print(error)
+        return
+    storage.save_users(users)
+    storage.log_event("INFO", "Vehicle removed for " + user.user_id + ": " + name)
+    print("Vehicle removed.")
+
+
+def set_budget_and_target(user, users):
+    utils.print_title("BUDGET AND TARGET CHARGE")
+    print("Current budget:", utils.money(user.monthly_budget))
+    print("Current target charge level:", user.target_soc, "%")
+    user.monthly_budget = utils.get_float("New monthly budget in Rs (0 for no budget): ", 0, 10000000)
+    user.target_soc = utils.get_int("New target charge level (20-100 %): ", 20, 100)
+    storage.save_users(users)
+    storage.log_event("INFO", "Budget and target changed for " + user.user_id)
+    print("Saved.")
+
+
+# customer: simulation
+
+
+def choose_season():
+    print("Season: 1. Normal   2. Summer (+AC use)   3. Winter (+heating)")
+    return SEASONS[utils.get_int("Choose the season: ", 1, 3) - 1]
+
+
+# asks before replacing this month's data
+def ok_to_replace(user, month):
+    if len(storage.load_charging_log(user.user_id, month)) == 0:
+        return True
+    return utils.confirm("You already have data for " + month + ". Replace it?")
+
+
+# saves log and alerts, prints a summary
+def save_and_show_simulation(user, month, log_rows, alerts):
+    storage.save_charging_log(user.user_id, month, log_rows)
+    storage.save_alerts(user.user_id, month, alerts)
+    storage.log_event("INFO", "Simulation saved for " + user.user_id + " " + month
+                      + " (" + str(len(log_rows)) + " rows)")
+
+    total_km = 0
+    total_kwh = 0
+    peak_kwh = 0
+    for row in log_rows:
+        total_km += row["distance_km"]
+        total_kwh += row["kwh_charged"]
+        peak_kwh += row["peak_kwh"]
+    print()
+    print("Simulation finished and saved.")
+    print("Log rows:", len(log_rows))
+    print("Total distance:", round(total_km, 1), "km")
+    print("Energy charged:", round(total_kwh, 1), "kWh (peak", round(peak_kwh, 1),
+          "kWh, off-peak", round(total_kwh - peak_kwh, 1), "kWh)")
+
+    # set so each date counts once
+    alert_days = set()
+    for alert in alerts:
+        alert_days.add(alert["date"])
+    print("Alerts:", len(alerts), "on", len(alert_days), "different days")
+    shown = 0
+    for alert in alerts:
+        if shown == 10:
+            print("  ... and", len(alerts) - 10, "more (see View alerts or data/alerts.csv)")
+            break
+        print("  [" + alert["alert_type"] + "] " + alert["date"] + " " + alert["vehicle_name"]
+              + ": " + alert["message"])
+        shown += 1
+
+
+# random trips for the whole month
+def simulate_month(user):
+    utils.print_title("SIMULATE MONTH")
+    if len(user.vehicles) == 0:
+        print("Add a vehicle first (option 2).")
+        return
+    month = current_month()
+    if not ok_to_replace(user, month):
+        return
+    season = choose_season()
+    days = utils.days_in_month(month)
+    simulator = EVSimulator(user, load_tariff(), season)
+    log_rows, alerts = simulator.run(days, month + "-01")
+    save_and_show_simulation(user, month, log_rows, alerts)
+
+
+# user types in trips and start hours
+def manual_entry(user):
+    utils.print_title("ENTER TRIPS MANUALLY")
+    if len(user.vehicles) == 0:
+        print("Add a vehicle first (option 2).")
+        return
+    month = current_month()
+    if not ok_to_replace(user, month):
+        return
+    max_days = utils.days_in_month(month)
+    days = utils.get_int("How many days do you want to enter (1-" + str(max_days) + ")? ", 1, max_days)
+
+    trips = []
+    for day_no in range(1, days + 1):
+        print("Day", day_no)
+        for name in user.vehicles:
+            distance = utils.get_float("  " + name + " - distance driven (km): ", 0, 2000)
+            start_hour = utils.get_int("  " + name + " - charging start hour (0-23): ", 0, 23)
+            trips.append({"day_no": day_no, "vehicle_name": name,
+                          "distance_km": distance, "start_hour": start_hour})
+
+    season = choose_season()
+    simulator = EVSimulator(user, load_tariff(), season)
+    try:
+        log_rows, alerts = simulator.run_manual(trips, month + "-01")
+    except (InvalidTripError, VehicleNotFoundError) as error:
+        print("Could not use these trips:", error)
+        storage.log_event("ERROR", "Manual entry failed for " + user.user_id + ": " + str(error))
+        return
+    save_and_show_simulation(user, month, log_rows, alerts)
