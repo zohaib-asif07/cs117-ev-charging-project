@@ -236,3 +236,158 @@ def text_to_bool(text):
     if text.strip().lower() == "false":
         return False
     raise ValueError("fixed_route must be True or False")
+
+# folders and starting files
+
+
+# makes any missing folders and files
+def ensure_files():
+    folders = [DATA_FOLDER, LOGS_FOLDER, BILLS_FOLDER, PREDICTIONS_FOLDER, PLOTS_FOLDER]
+    for folder in folders:
+        os.makedirs(folder, exist_ok=True)
+
+    load_config()
+
+    if not os.path.exists(USERS_FILE):
+        admin = User("U001", "Admin", "admin", "admin123", 0, 80)
+        write_rows(USERS_FILE, USER_COLUMNS, [admin.to_row()])
+        print("  Created users.csv with the default admin (U001 / admin123)")
+        log_event("INFO", "Created users.csv with the default admin")
+
+    create_file_if_missing(VEHICLES_FILE, VEHICLE_COLUMNS)
+
+    if not os.path.exists(TARIFF_FILE):
+        save_tariff_rows(default_tariff_rows())
+        log_event("INFO", "Created tariff.csv with the default tariff")
+
+    create_file_if_missing(ALERTS_FILE, ALERT_COLUMNS)
+
+
+# users and vehicles
+
+
+def has_admin(users):
+    for user_id in users:
+        if users[user_id].is_admin():
+            return True
+    return False
+
+
+# loads users.csv and vehicles.csv into a dict {user_id: User}
+def load_users():
+    users = {}
+    for row in read_rows(USERS_FILE, USER_COLUMNS):
+        user_id = row["user_id"].upper()
+        if user_id in users:
+            report_problem(USERS_FILE, "user " + user_id, "duplicate user ID")
+            continue
+        try:
+            budget = float(row["monthly_budget"])
+            target = to_int(row["target_soc"])
+            user = User(user_id, row["name"], row["role"], row["password"], budget, target)
+        except ValueError as error:
+            report_problem(USERS_FILE, "user " + user_id, str(error))
+            continue
+        users[user_id] = user
+
+    for row in read_rows(VEHICLES_FILE, VEHICLE_COLUMNS):
+        user_id = row["user_id"].upper()
+        where = "vehicle '" + row["vehicle_name"] + "'"
+        if user_id not in users:
+            report_problem(VEHICLES_FILE, where, "user " + user_id + " does not exist")
+            continue
+        try:
+            vehicle = Vehicle(row["vehicle_name"], row["category"],
+                              float(row["battery_kwh"]), float(row["efficiency_wh_per_km"]),
+                              float(row["charger_kw"]), text_to_bool(row["fixed_route"]),
+                              float(row["route_km"]))
+            users[user_id].add_vehicle(vehicle)
+        except (ValueError, InvalidVehicleError, DuplicateVehicleError) as error:
+            report_problem(VEHICLES_FILE, where, str(error))
+
+    # always keep an admin
+    if not has_admin(users):
+        new_id = utils.next_user_id(users)
+        users[new_id] = User(new_id, "Admin", "admin", "admin123", 0, 80)
+        print("  No admin was found, so a default admin was added:", new_id, "/ admin123")
+        log_event("WARNING", "No admin found, default admin " + new_id + " added")
+        save_users(users)
+    return users
+
+
+# saves users and their vehicles
+def save_users(users):
+    user_rows = []
+    vehicle_rows = []
+    for user_id in sorted(users):
+        user = users[user_id]
+        user_rows.append(user.to_row())
+        for name in user.vehicles:
+            vehicle_rows.append(user.vehicles[name].to_row(user_id))
+    users_saved = write_rows(USERS_FILE, USER_COLUMNS, user_rows)
+    vehicles_saved = write_rows(VEHICLES_FILE, VEHICLE_COLUMNS, vehicle_rows)
+    return users_saved and vehicles_saved
+
+
+# tariff
+
+
+# tariff.csv rows from the default tariff in config
+def tariff_rows_from_settings(tariff_settings):
+    rows = []
+    for slab in tariff_settings["slabs"]:
+        row = {
+            "slab_min_units": slab[0],
+            "slab_max_units": slab[1],
+            "offpeak_rate": slab[2],
+            "peak_rate": slab[3],
+            "fixed_charge": tariff_settings["fixed_charge"],
+            "tax_percent": tariff_settings["tax_percent"],
+            "peak_start": tariff_settings["peak_start"],
+            "peak_end": tariff_settings["peak_end"],
+        }
+        rows.append(row)
+    return rows
+
+
+def default_tariff_rows():
+    settings = load_config()
+    try:
+        rows = tariff_rows_from_settings(settings["default_tariff"])
+    except (KeyError, IndexError, TypeError):
+        log_event("ERROR", "default_tariff in config.json is broken, built-in tariff used")
+        rows = []
+    if len(rows) == 0:
+        rows = tariff_rows_from_settings(default_config()["default_tariff"])
+    return rows
+
+
+# loads tariff.csv, falls back to default if broken
+def load_tariff_rows():
+    rows = []
+    for row in read_rows(TARIFF_FILE, TARIFF_COLUMNS):
+        try:
+            new_row = {}
+            for column in TARIFF_COLUMNS:
+                new_row[column] = float(row[column])
+            new_row["peak_start"] = int(new_row["peak_start"])
+            new_row["peak_end"] = int(new_row["peak_end"])
+            if new_row["peak_start"] < 0 or new_row["peak_start"] > 23:
+                raise ValueError("peak hour must be 0-23")
+            if new_row["peak_end"] < 0 or new_row["peak_end"] > 23:
+                raise ValueError("peak hour must be 0-23")
+            rows.append(new_row)
+        except ValueError as error:
+            report_problem(TARIFF_FILE, "a slab row", str(error))
+
+    if len(rows) == 0:
+        print("  The tariff file is empty or broken, so the default tariff is used.")
+        log_event("WARNING", "Default tariff used because tariff.csv was empty or broken")
+        rows = default_tariff_rows()
+        save_tariff_rows(rows)
+    return rows
+
+
+def save_tariff_rows(rows):
+    return write_rows(TARIFF_FILE, TARIFF_COLUMNS, rows)
+
