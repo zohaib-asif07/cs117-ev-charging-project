@@ -220,3 +220,194 @@ def remove_user(users, admin):
     storage.save_users(users)
     storage.log_event("INFO", "User removed: " + user.user_id)
     print("User", user.user_id, "removed.")
+
+
+# admin: tariff
+
+
+# asks for new slabs and rates
+def ask_for_slabs():
+    count = utils.get_int("How many slabs (1-5)? ", 1, 5)
+    slabs = []
+    previous_max = 0
+    for number in range(1, count + 1):
+        print("Slab", number, "starts at", previous_max + 1, "units")
+        if number == count:
+            slab_max = 999999  # last slab, no upper limit
+            print("  This is the last slab, so it has no upper limit.")
+        else:
+            # leave room for the next slabs
+            largest = 99999 - (count - number)
+            slab_max = utils.get_int("  Upper limit (units): ", previous_max + 1, largest)
+        offpeak_rate = utils.get_float("  Off-peak rate (Rs per kWh): ", 1, 1000)
+        # peak rate can't be lower than off-peak
+        peak_rate = utils.get_float("  Peak rate (Rs per kWh): ", offpeak_rate, 1000)
+        slabs.append({"min": previous_max + 1, "max": slab_max,
+                      "offpeak_rate": offpeak_rate, "peak_rate": peak_rate})
+        previous_max = slab_max
+    return slabs
+
+
+def tariff_menu():
+    while True:
+        tariff = load_tariff()
+        utils.print_title("CHARGING TARIFF")
+        for line in tariff.describe():
+            print(line)
+        print()
+        print("1. Enter new slabs and rates")
+        print("2. Change the fixed monthly charge")
+        print("3. Change the tax percentage")
+        print("4. Change the peak hours")
+        print("0. Back")
+        choice = utils.get_int("Choose an option: ", 0, 4)
+        if choice == 0:
+            return
+        if choice == 1:
+            tariff.slabs = ask_for_slabs()
+        elif choice == 2:
+            tariff.fixed_charge = utils.get_float("New fixed monthly charge (Rs): ", 0, 100000)
+        elif choice == 3:
+            tariff.tax_percent = utils.get_float("New tax percentage: ", 0, 100)
+        elif choice == 4:
+            start = utils.get_int("Peak start hour (0-23): ", 0, 23)
+            end = utils.get_int("Peak end hour (0-23): ", 0, 23)
+            if start == end:
+                print("The start and end hour cannot be the same.")
+                continue
+            tariff.peak_start = start
+            tariff.peak_end = end
+        if storage.save_tariff_rows(tariff.to_rows()):
+            storage.log_event("INFO", "Tariff changed")
+            print("Tariff saved.")
+
+
+# admin: logs, bills, alerts, report
+
+
+def view_user_log(users):
+    utils.print_title("CHARGING LOG")
+    user = choose_user(users, "User ID: ")
+    if user is None:
+        return
+    month = current_month()
+    rows = storage.load_charging_log(user.user_id, month)
+    if len(rows) == 0:
+        print("No charging log for", user.user_id, "in", month)
+        return
+    print("Charging log for", user.name, "-", month)
+    print_log_table(rows)
+
+
+def view_user_bill(users):
+    utils.print_title("VIEW BILL")
+    user = choose_user(users, "User ID: ")
+    if user is None:
+        return
+    month = current_month()
+    rows = storage.load_charging_log(user.user_id, month)
+    if len(rows) == 0:
+        print("No charging data for", user.user_id, "in", month)
+        return
+    bill = BillingEngine(load_tariff()).generate_bill(user, rows, month)
+    previous = storage.load_bill(user.user_id, utils.previous_month(month))
+    print_receipt(bill, user.name, previous)
+
+
+def view_alerts():
+    month = current_month()
+    utils.print_title("ALERTS - " + month)
+    count = 0
+    for alert in storage.load_alerts():
+        if alert["date"].startswith(month):
+            print(alert["date"] + "  " + alert["user_id"].ljust(6) + alert["vehicle_name"][0:17].ljust(18)
+                  + alert["alert_type"].ljust(13) + alert["message"])
+            count += 1
+    if count == 0:
+        print("No alerts in", month)
+    else:
+        print("Total alerts:", count)
+
+
+def show_consolidated_report(users):
+    month = current_month()
+    engine = BillingEngine(load_tariff())
+    bills = []
+    for user_id in sorted(users):
+        user = users[user_id]
+        if user.is_admin():
+            continue
+        rows = storage.load_charging_log(user_id, month)
+        if len(rows) > 0:
+            bills.append(engine.generate_bill(user, rows, month))
+    if len(bills) == 0:
+        print("No customer has charging data for", month)
+        return
+    report = consolidated_report(bills)
+    print_consolidated_report(report, users, month)
+    storage.log_event("INFO", "Consolidated report viewed for " + month)
+
+
+# admin: backups and settings
+
+
+def backup_menu():
+    try:
+        name = storage.backup_data()
+        print("Backup saved in backups/" + name)
+    except OSError as error:
+        print("Could not make the backup:", error)
+        storage.log_event("ERROR", "Backup failed: " + str(error))
+
+
+def restore_menu(users):
+    utils.print_title("RESTORE BACKUP")
+    backups = storage.list_backups()
+    if len(backups) == 0:
+        print("There are no backups yet.")
+        return
+    number = 1
+    for name in backups:
+        print(str(number) + ". " + name)
+        number += 1
+    choice = utils.get_int("Choose a backup (0 to cancel): ", 0, len(backups))
+    if choice == 0:
+        return
+    if not utils.confirm("This will replace all current data. Continue?"):
+        return
+    try:
+        restored = storage.restore_backup(backups[choice - 1])
+    except OSError as error:
+        print("Could not restore the backup:", error)
+        storage.log_event("ERROR", "Restore failed: " + str(error))
+        return
+    if not restored:
+        print("That backup is empty or damaged.")
+        return
+    # reload users into the same dict so the rest of the program sees it
+    new_users = storage.load_users()
+    users.clear()
+    users.update(new_users)
+    print("Backup restored.")
+
+
+# bonus: change settings in config.json
+def settings_menu():
+    while True:
+        settings = storage.load_config()
+        utils.print_title("SETTINGS (config.json)")
+        number = 1
+        for item in EDITABLE_SETTINGS:
+            print(str(number).rjust(2) + ". " + item[1].ljust(45) + str(settings[item[0]]))
+            number += 1
+        print(" 0. Back")
+        choice = utils.get_int("Choose a setting to change: ", 0, len(EDITABLE_SETTINGS))
+        if choice == 0:
+            return
+        item = EDITABLE_SETTINGS[choice - 1]
+        value = utils.get_float("New value (" + str(item[2]) + " to " + str(item[3]) + "): ",
+                                item[2], item[3])
+        settings[item[0]] = value
+        storage.save_config(settings)
+        storage.log_event("INFO", "Setting changed: " + item[0] + " = " + str(value))
+        print("Saved.")
