@@ -208,4 +208,3 @@ class ChargingSession:
             "soc_end": round(self.soc_end, 1),
         }
         return row
-    
