@@ -106,3 +106,117 @@ def print_log_table(rows):
               + str(row["peak_kwh"]).rjust(8) + str(row["offpeak_kwh"]).rjust(8)
               + str(row["soc_end"]).rjust(7))
     print("Rows:", len(rows), "(Used, Charged, Peak and Off-pk are in kWh)")
+
+
+# login
+
+
+# 3 tries, returns the User or None
+def login(users):
+    utils.print_title("LOGIN")
+    tries = 0
+    while tries < MAX_LOGIN_TRIES:
+        user_id = input("User ID: ").strip().upper()
+        password = getpass.getpass("Password (hidden): ")
+        if user_id in users and users[user_id].password == password:
+            storage.log_event("INFO", "Login: " + user_id)
+            print("Welcome,", users[user_id].name + "!")
+            return users[user_id]
+        tries += 1
+        storage.log_event("WARNING", "Failed login for user ID '" + user_id + "'")
+        print("Wrong user ID or password.", MAX_LOGIN_TRIES - tries, "tries left.")
+    return None
+
+
+# admin: users
+
+
+def show_users(users):
+    utils.print_title("ALL USERS")
+    print("ID".ljust(7) + "Name".ljust(18) + "Role".ljust(10) + "Budget (Rs)".rjust(12)
+          + "Target %".rjust(10) + "Vehicles".rjust(10))
+    utils.print_line()
+    for user_id in sorted(users):
+        user = users[user_id]
+        print(user.user_id.ljust(7) + user.name[0:17].ljust(18) + user.role.ljust(10)
+              + str(user.monthly_budget).rjust(12) + str(user.target_soc).rjust(10)
+              + str(len(user.vehicles)).rjust(10))
+
+
+def add_user(users):
+    utils.print_title("ADD USER")
+    user_id = utils.next_user_id(users)
+    print("The new user's ID will be", user_id)
+    name = utils.get_text("Name: ")
+    for existing_id in users:
+        if users[existing_id].name.lower() == name.lower():
+            print("A user called", name, "already exists (" + existing_id + "). User not added.")
+            return
+
+    print("Role: 1. Customer   2. Admin")
+    if utils.get_int("Choose the role: ", 1, 2) == 1:
+        role = "customer"
+    else:
+        role = "admin"
+    password = get_new_password()
+
+    budget = 0
+    target = 80
+    if role == "customer":
+        budget = utils.get_float("Monthly charging budget in Rs (0 for no budget): ", 0, 10000000)
+        target = utils.get_int("Target charge level (20-100 %): ", 20, 100)
+
+    try:
+        user = User(user_id, name, role, password, budget, target)
+    except ValueError as error:
+        print("Could not add the user:", error)
+        return
+    users[user_id] = user
+    storage.save_users(users)
+    storage.log_event("INFO", "User added: " + user_id + " (" + role + ")")
+    print("User", user_id, "added.")
+
+
+# change name, password, budget or target
+def edit_user(users):
+    utils.print_title("EDIT USER")
+    user = choose_user(users, "User ID to edit: ")
+    if user is None:
+        return
+    print("Editing", user)
+    print("1. Name")
+    print("2. Password")
+    print("3. Monthly budget")
+    print("4. Target charge level")
+    print("0. Cancel")
+    choice = utils.get_int("What do you want to change? ", 0, 4)
+    if choice == 0:
+        return
+    if choice == 1:
+        user.name = utils.get_text("New name: ")
+    elif choice == 2:
+        user.password = get_new_password()
+    elif choice == 3:
+        user.monthly_budget = utils.get_float("New monthly budget (Rs): ", 0, 10000000)
+    elif choice == 4:
+        user.target_soc = utils.get_int("New target charge level (20-100 %): ", 20, 100)
+    storage.save_users(users)
+    storage.log_event("INFO", "User edited: " + user.user_id)
+    print("Saved.")
+
+
+# can't remove yourself
+def remove_user(users, admin):
+    utils.print_title("REMOVE USER")
+    user = choose_user(users, "User ID to remove: ")
+    if user is None:
+        return
+    if user.user_id == admin.user_id:
+        print("You cannot remove your own account.")
+        return
+    if not utils.confirm("Remove " + str(user) + "?"):
+        return
+    del users[user.user_id]
+    storage.save_users(users)
+    storage.log_event("INFO", "User removed: " + user.user_id)
+    print("User", user.user_id, "removed.")
