@@ -84,11 +84,11 @@ def change_month(user=None):
 # asks twice until both match
 def get_new_password():
     while True:
-        password = getpass.getpass("Password (hidden): ")
+        password = getpass.getpass("Password (hidden): ", echo_char="*")
         if password == "":
             print("Password cannot be empty.")
             continue
-        again = getpass.getpass("Type the password again: ")
+        again = getpass.getpass("Type the password again: ", echo_char="*")
         if password == again:
             return password
         print("The passwords do not match. Please try again.")
@@ -117,7 +117,7 @@ def login(users):
     tries = 0
     while tries < MAX_LOGIN_TRIES:
         user_id = input("User ID: ").strip().upper()
-        password = getpass.getpass("Password (hidden): ")
+        password = getpass.getpass("Password (hidden): ", echo_char="*")
         if user_id in users and users[user_id].password == password:
             storage.log_event("INFO", "Login: " + user_id)
             print("Welcome,", users[user_id].name + "!")
