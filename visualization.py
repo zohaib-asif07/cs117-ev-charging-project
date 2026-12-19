@@ -56,3 +56,31 @@ def plot_monthly_trend(user_id, log_rows):
     plt.ylabel("Energy charged (kWh)")
     plt.legend()
     save_and_show(user_id, "monthly_trend")
+    
+
+# chart 3: stacked peak / off-peak per day
+def plot_peak_offpeak(user_id, log_rows):
+    peak_totals = utils.sum_by_day(log_rows, "peak_kwh")
+    offpeak_totals = utils.sum_by_day(log_rows, "offpeak_kwh")
+    days = sorted(peak_totals.keys())
+    peak_values = []
+    offpeak_values = []
+    for day in days:
+        peak_values.append(peak_totals[day])
+        offpeak_values.append(offpeak_totals[day])
+
+    plt.figure(figsize=(10, 5))
+    plt.bar(days, offpeak_values, color="seagreen", label="Off-peak")
+    plt.bar(days, peak_values, bottom=offpeak_values, color="tomato", label="Peak")
+    highest = 0
+    for i in range(len(days)):
+        if peak_values[i] + offpeak_values[i] > highest:
+            highest = peak_values[i] + offpeak_values[i]
+    if highest == 0:
+        highest = 1  # no charging at all
+    plt.ylim(0, highest * 1.25)  # room for the legend
+    plt.title("Peak vs off-peak charging per day")
+    plt.xlabel("Day of the month")
+    plt.ylabel("Energy charged (kWh)")
+    plt.legend(loc="upper right")
+    save_and_show(user_id, "peak_offpeak")
