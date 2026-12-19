@@ -13,7 +13,7 @@ MOVING_AVERAGE_DAYS = 7  # bonus model
 # simple linear regression, y = slope * x + intercept
 class LinearRegressionModel:
 
-    def _init_(self):
+    def __init__(self):
         self.slope = 0
         self.intercept = 0
 
