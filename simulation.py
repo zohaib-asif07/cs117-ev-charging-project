@@ -65,3 +65,88 @@ def split_peak_offpeak(kwh_charged, start_hour, charger_kw, tariff):
         remaining -= energy
         hour += 1
     return peak_kwh, offpeak_kwh
+
+
+# simulates a month of driving and charging for one user
+class EVSimulator:
+
+    def __init__(self, user, tariff, season="normal"):
+        self.user = user
+        self.tariff = tariff
+        self.season = season
+        self.settings = storage.load_config()
+
+    # extra energy in summer (AC) or winter (heating)
+    def season_factor(self):
+        if self.season == "summer":
+            return 1 + self.settings["summer_extra_percent"] / 100
+        if self.season == "winter":
+            return 1 + self.settings["winter_extra_percent"] / 100
+        return 1
+
+    # random km for today
+    def random_distance(self, vehicle):
+        if vehicle.fixed_route:
+            return vehicle.route_km
+
+        low = 10
+        high = 60
+        try:
+            low = self.settings["distance_ranges_km"][vehicle.category][0]
+            high = self.settings["distance_ranges_km"][vehicle.category][1]
+        except (KeyError, IndexError, TypeError):
+            pass
+        distance = random.uniform(low, high)
+
+        # some days are long trips
+        if random.randint(1, 100) <= self.settings["long_trip_chance"]:
+            distance = distance * self.settings["long_trip_factor"]
+        return round(distance, 1)
+
+    # random start hour, mostly off-peak
+    def random_start_hour(self):
+        peak_hours = self.tariff.peak_hours()
+        offpeak_hours = self.tariff.offpeak_hours()
+        if len(peak_hours) == 0 or len(offpeak_hours) == 0:
+            return random.randint(0, 23)
+        if random.randint(1, 100) <= self.settings["peak_charging_chance"]:
+            return random.choice(peak_hours)
+        return random.choice(offpeak_hours)
+
+    # one day for one vehicle, returns (log_row, alerts, new_soc)
+    def simulate_day(self, vehicle, soc, day_no, day_date, distance, start_hour):
+        efficiency = vehicle.efficiency_wh_per_km * self.season_factor()
+
+        # 1. trip, cut short if longer than the range left
+        range_left = (soc / 100) * vehicle.battery_kwh * 1000 / efficiency
+        wanted_km = distance
+        if distance > range_left:
+            distance = range_left
+
+        # 2. energy used and battery after driving
+        kwh_used = distance * efficiency / 1000
+        soc_after = soc - (kwh_used / vehicle.battery_kwh) * 100
+        if soc_after < 0:
+            soc_after = 0
+
+        # 3. charge back to target SoC
+        target = self.user.target_soc
+        kwh_charged = 0
+        new_soc = soc_after
+        if soc_after < target:
+            kwh_added = (target - soc_after) / 100 * vehicle.battery_kwh
+            # charger loses some energy, so grid gives more
+            kwh_charged = kwh_added / self.settings["charging_efficiency"]
+            new_soc = target
+
+        # 4. peak / off-peak split
+        peak_kwh, offpeak_kwh = split_peak_offpeak(kwh_charged, start_hour,
+                                                   vehicle.charger_kw, self.tariff)
+
+        # 5. alerts
+        alerts = detect_alerts(day_date, self.user.user_id, vehicle.name, wanted_km,
+                               range_left, soc_after, kwh_charged, self.settings)
+
+        session = ChargingSession(day_date, day_no, vehicle.name, distance, kwh_used,
+                                  start_hour, peak_kwh, offpeak_kwh, soc_after)
+        return session.to_row(), alerts, new_soc
