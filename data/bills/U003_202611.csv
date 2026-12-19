@@ -1,0 +1,2 @@
+user_id,month,total_km,offpeak_kwh,peak_kwh,total_kwh,energy_charge,fixed_charge,tax,total_payable,cost_per_km,due_date
+U003,2026-11,4411.2,366.01,210.64,576.65,35134.44,500.0,6057.85,41692.29,9.45,2026-12-14
