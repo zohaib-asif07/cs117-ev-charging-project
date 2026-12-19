@@ -56,3 +56,46 @@ def make_receipt_lines(bill, user_name, previous_bill=None):
 def print_receipt(bill, user_name, previous_bill=None):
     for line in make_receipt_lines(bill, user_name, previous_bill):
         print(line)
+
+
+# adds up all customers' bills for the admin
+def consolidated_report(bills):
+    total_kwh = 0
+    total_km = 0
+    total_revenue = 0
+    consumers = []
+    for bill in bills:
+        total_kwh += bill["total_kwh"]
+        total_km += bill["total_km"]
+        total_revenue += bill["total_payable"]
+        consumers.append([bill["total_kwh"], bill["user_id"], bill["total_payable"]])
+    consumers.sort(reverse=True)  # biggest kWh first
+
+    report = {
+        "customers": len(bills),
+        "total_kwh": total_kwh,
+        "total_km": total_km,
+        "total_revenue": total_revenue,
+        "top_consumers": consumers,
+    }
+    return report
+
+
+def print_consolidated_report(report, users, month):
+    utils.print_title("CONSOLIDATED REPORT - " + month)
+    print("Customers with charging data:", report["customers"])
+    print("Total energy charged:", round(report["total_kwh"], 1), "kWh")
+    print("Total distance driven:", round(report["total_km"], 1), "km")
+    print("Total revenue:", utils.money(report["total_revenue"]))
+    print()
+    print("Top consumers:")
+    print("Rank".ljust(6) + "User".ljust(22) + "Energy (kWh)".rjust(14) + "Bill".rjust(16))
+    rank = 1
+    for consumer in report["top_consumers"]:
+        user_id = consumer[1]
+        name = user_id
+        if user_id in users:
+            name = users[user_id].name + " (" + user_id + ")"
+        print(str(rank).ljust(6) + name.ljust(22) + str(round(consumer[0], 1)).rjust(14)
+              + utils.money(consumer[2]).rjust(16))
+        rank += 1
