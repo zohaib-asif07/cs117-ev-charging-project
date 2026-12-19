@@ -28,6 +28,7 @@ class UserNotFoundError(Exception):
 class InvalidTripError(Exception):
     pass
 
+
 # one EV and its specs
 class Vehicle:
     # set, each category only once
@@ -96,6 +97,8 @@ class Vehicle:
         if self.fixed_route:
             text = text + ", fixed route " + str(self.route_km) + " km"
         return text
+
+
 # one user (admin or customer) and their vehicles
 class User:
     ROLES = {"admin", "customer"}
@@ -160,4 +163,49 @@ class User:
     def __str__(self):
         return (self.user_id + " - " + self.name + " (" + self.role + "), "
                 + str(len(self.vehicles)) + " vehicle(s)")
+
+
+# one day of driving + charging for one vehicle (one row of the charging log)
+class ChargingSession:
+
+    def __init__(self, date, day_no, vehicle_name, distance_km, kwh_used,
+                 start_hour, peak_kwh, offpeak_kwh, soc_end):
+        if distance_km < 0:
+            raise InvalidTripError("Distance cannot be negative")
+        if start_hour < 0 or start_hour > 23:
+            raise InvalidTripError("Charging start hour must be between 0 and 23")
+        if peak_kwh < 0 or offpeak_kwh < 0:
+            raise InvalidTripError("Charged energy cannot be negative")
+
+        self.date = date  # YYYY-MM-DD
+        self.day_no = day_no
+        self.vehicle_name = vehicle_name
+        self.distance_km = distance_km
+        self.kwh_used = kwh_used
+        self.start_hour = start_hour
+        self.peak_kwh = peak_kwh
+        self.offpeak_kwh = offpeak_kwh
+        self.soc_end = soc_end  # battery % after driving
+
+    # total energy from the grid
+    def kwh_charged(self):
+        return self.peak_kwh + self.offpeak_kwh
+
+    # row for the charging log csv
+    def to_row(self):
+        peak = round(self.peak_kwh, 2)
+        offpeak = round(self.offpeak_kwh, 2)
+        row = {
+            "date": self.date,
+            "day_no": self.day_no,
+            "vehicle_name": self.vehicle_name,
+            "distance_km": round(self.distance_km, 1),
+            "kwh_used": round(self.kwh_used, 2),
+            "start_hour": self.start_hour,
+            "kwh_charged": round(peak + offpeak, 2),  # add the rounded parts so the total matches
+            "peak_kwh": peak,
+            "offpeak_kwh": offpeak,
+            "soc_end": round(self.soc_end, 1),
+        }
+        return row
     
