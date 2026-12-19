@@ -411,3 +411,54 @@ def settings_menu():
         storage.save_config(settings)
         storage.log_event("INFO", "Setting changed: " + item[0] + " = " + str(value))
         print("Saved.")
+
+
+def admin_menu(admin, users):
+    while True:
+        utils.print_title("ADMIN MENU - " + admin.name + " (" + current_month() + ")")
+        print(" 1. View users")
+        print(" 2. Add user")
+        print(" 3. Edit user")
+        print(" 4. Remove user")
+        print(" 5. View / change tariff")
+        print(" 6. View a user's charging log")
+        print(" 7. View a user's bill")
+        print(" 8. View alerts")
+        print(" 9. Consolidated report")
+        print("10. Backup data")
+        print("11. Restore a backup")
+        print("12. View / change settings")
+        print("13. Change month")
+        print(" 0. Logout")
+        choice = utils.get_int("Choose an option: ", 0, 13)
+
+        if choice == 0:
+            storage.log_event("INFO", "Logout: " + admin.user_id)
+            return
+        if choice == 1:
+            show_users(users)
+        elif choice == 2:
+            add_user(users)
+        elif choice == 3:
+            edit_user(users)
+        elif choice == 4:
+            remove_user(users, admin)
+        elif choice == 5:
+            tariff_menu()
+        elif choice == 6:
+            view_user_log(users)
+        elif choice == 7:
+            view_user_bill(users)
+        elif choice == 8:
+            view_alerts()
+        elif choice == 9:
+            show_consolidated_report(users)
+        elif choice == 10:
+            backup_menu()
+        elif choice == 11:
+            restore_menu(users)
+        elif choice == 12:
+            settings_menu()
+        elif choice == 13:
+            change_month()
+        utils.pause()
