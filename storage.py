@@ -167,3 +167,72 @@ def save_config(settings):
         print("  Error: could not save", CONFIG_FILE)
         log_event("ERROR", "Could not save " + CONFIG_FILE)
         return False
+
+
+# csv helpers
+
+
+# writes rows to a csv (replaces old content)
+def write_rows(path, columns, rows):
+    try:
+        with open(path, "w", newline="", encoding="utf-8") as file:
+            # ignore keys that aren't columns
+            writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(row)
+        return True
+    except OSError:
+        print("  Error: could not save", path, "- close it if it is open in another program.")
+        log_event("ERROR", "Could not save " + path)
+        return False
+
+
+# makes an empty csv with just the header
+def create_file_if_missing(path, columns):
+    if not os.path.exists(path):
+        write_rows(path, columns, [])
+        log_event("INFO", "Created missing file " + path)
+
+
+# reads a csv into a list of dicts, skips broken lines
+def read_rows(path, columns):
+    if not os.path.exists(path):
+        create_file_if_missing(path, columns)
+        return []
+
+    rows = []
+    # utf-8-sig so Excel files work too
+    with open(path, "r", newline="", encoding="utf-8-sig") as file:
+        reader = csv.reader(file)
+        line_number = 0
+        for values in reader:
+            line_number += 1
+            if line_number == 1:
+                if values != columns:
+                    report_problem(path, "line 1", "header row is not correct")
+                continue  # header
+            if len(values) == 0:
+                continue
+            if len(values) != len(columns):
+                report_problem(path, "line " + str(line_number), "wrong number of values")
+                continue
+            row = {}
+            for i in range(len(columns)):
+                row[columns[i]] = values[i].strip()
+            rows.append(row)
+    return rows
+
+
+# '21.0' -> 21
+def to_int(text):
+    return int(float(text))
+
+
+# 'True'/'False' text -> bool
+def text_to_bool(text):
+    if text.strip().lower() == "true":
+        return True
+    if text.strip().lower() == "false":
+        return False
+    raise ValueError("fixed_route must be True or False")
