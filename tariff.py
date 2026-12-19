@@ -1,7 +1,7 @@
 # holds the rates and tells if an hour is peak or off-peak
 class Tariff:
 
-    def _init_(self, slabs, fixed_charge, tax_percent, peak_start, peak_end):
+    def __init__(self, slabs, fixed_charge, tax_percent, peak_start, peak_end):
         # slabs: list of dicts, smallest first
         self.slabs = slabs
         self.fixed_charge = fixed_charge
